@@ -1,0 +1,17 @@
+-- Copyright 2026 The sm4-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The code's table CK is the standard's formula for CK_i. The checker computes all 32 of them.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.sm4.crate.proofs.Words use read
+from Rattle.sm4.specs.Gbt use ck
+from Rattle.sm4.specs.Internal use ck_table
+from native.Bool use eq_of_all_below
+from native.List use get_elem?, get_or
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+pub ck-at : (i c : ℕ) → i < 32 → get_elem? ck_table i ≡ some c → c ≡ ck i
+ck-at i c below is =
+    sym (read ck_table i c is) ∙ eq_of_all_below 32 (λ j. get_or ck_table j 0) ck refl i below

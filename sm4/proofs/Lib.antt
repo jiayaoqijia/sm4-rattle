@@ -1,0 +1,196 @@
+-- Copyright 2026 The sm4-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The answers to the goals that the default tactic leaves. The lemmas that they cite are beside this file.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Cipher
+pub mod Table
+pub mod Words
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.sm4.crate.needs use
+    cipher-impl-Sm4-decrypt_block-loop-i-init-goal, cipher-impl-Sm4-decrypt_block-loop-i-preserved-goal,
+    cipher-impl-Sm4-decrypt_blocks-loop-i-preserved-goal, cipher-impl-Sm4-decrypt_blocks-returns-goal,
+    cipher-impl-Sm4-encrypt_block-loop-i-init-goal, cipher-impl-Sm4-encrypt_block-loop-i-preserved-goal,
+    cipher-impl-Sm4-encrypt_blocks-loop-i-preserved-goal, cipher-impl-Sm4-encrypt_blocks-returns-goal,
+    cipher-impl-Sm4-new-loop-i-init-goal, cipher-impl-Sm4-new-loop-i-preserved-goal, cipher-out-returns-goal,
+    words-t-returns-goal, words-t_prime-returns-goal, words-tau-returns-goal, words-word_at-returns-goal
+from Rattle.sm4.crate.proofs.Cipher use blocks-next, four, key-next, keys-next, round-next
+from Rattle.sm4.crate.proofs.Table use ck-at
+from Rattle.sm4.crate.proofs.Words use be4, l'-is, l-is, read, tau-is, word_at-is
+use Rattle.sm4.specs.Gbt as gbt
+from native.List use drop_of_length-le, get_or, length, length-replicate, length-set, take_of_length-le
+from std.List use List, append-nil, map, ◌++◌, ◌∷◌, []
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- Words
+
+pub words-tau-returns {𝓁} : words-tau-returns-goal {𝓁}
+words-tau-returns known =
+    tau-is known.args.a known.element-b.value known.element-b-2.value known.element-b-3.value known.element-b-4.value
+      known.element-value.value known.element-value-2.value known.element-value-3.value known.element-value-4.value
+      known.from_be_bytes.result
+      (be4 known.to_be_bytes-b.result known.args.a known.element-b.value known.element-b-2.value
+        known.element-b-3.value known.element-b-4.value known.to_be_bytes-b.ensures.value known.element-b.is
+        known.element-b-2.is known.element-b-3.is known.element-b-4.is)
+      known.element-value.is known.element-value-2.is known.element-value-3.is known.element-value-4.is
+      known.from_be_bytes.ensures.value.0
+
+pub words-t-returns {𝓁} : words-t-returns-goal {𝓁}
+words-t-returns known =
+    l-is known.tau-b.result known.rotate_left.result known.rotate_left-2.result known.rotate_left-3.result
+      known.rotate_left-4.result known.rotate_left.ensures.value known.rotate_left-2.ensures.value
+      known.rotate_left-3.ensures.value known.rotate_left-4.ensures.value
+    ∙ ap gbt.l known.tau-b.ensures.value
+
+pub words-t_prime-returns {𝓁} : words-t_prime-returns-goal {𝓁}
+words-t_prime-returns known =
+    l'-is known.tau-b.result known.rotate_left.result known.rotate_left-2.result known.rotate_left.ensures.value
+      known.rotate_left-2.ensures.value
+    ∙ ap gbt.l' known.tau-b.ensures.value
+
+pub words-word_at-returns {𝓁} : words-word_at-returns-goal {𝓁}
+words-word_at-returns known =
+    known.from_be_bytes.ensures.value.0
+    ∙ word_at-is known.args.bytes.now known.args.j known.element-bytes.value known.element-bytes-2.value
+        known.element-bytes-3.value known.element-bytes-4.value known.element-bytes.is known.element-bytes-2.is
+        known.element-bytes-3.is known.element-bytes-4.is
+
+-- ---- Blocks
+
+pub cipher-out-returns {𝓁} : cipher-out-returns-goal {𝓁}
+unfolding gbt.bytes_of gbt.reversed
+cipher-out-returns known =
+    let x : known.args.x ≡ [ known.element-x-4.value, known.element-x-3.value, known.element-x-2.value, known.element-x.value ] =
+      four known.args.x known.element-x-4.value known.element-x-3.value known.element-x-2.value known.element-x.value
+        known.ranges.x-length known.element-x-4.is known.element-x-3.is known.element-x-2.is known.element-x.is in
+    let d = be4 known.to_be_bytes-d.result known.element-x.value known.element-d.value known.element-d-2.value
+      known.element-d-3.value known.element-d-4.value known.to_be_bytes-d.ensures.value known.element-d.is
+      known.element-d-2.is known.element-d-3.is known.element-d-4.is in
+    let c = be4 known.to_be_bytes-c.result known.element-x-2.value known.element-c.value known.element-c-2.value
+      known.element-c-3.value known.element-c-4.value known.to_be_bytes-c.ensures.value known.element-c.is
+      known.element-c-2.is known.element-c-3.is known.element-c-4.is in
+    let b = be4 known.to_be_bytes-b.result known.element-x-3.value known.element-b.value known.element-b-2.value
+      known.element-b-3.value known.element-b-4.value known.to_be_bytes-b.ensures.value known.element-b.is
+      known.element-b-2.is known.element-b-3.is known.element-b-4.is in
+    let a = be4 known.to_be_bytes-a.result known.element-x-4.value known.element-a.value known.element-a-2.value
+      known.element-a-3.value known.element-a-4.value known.to_be_bytes-a.ensures.value known.element-a.is
+      known.element-a-2.is known.element-a-3.is known.element-a-4.is in
+    (λ j. [ d.0 j, d.1 j, d.2 j, d.3 j, c.0 j, c.1 j, c.2 j, c.3 j, b.0 j, b.1 j, b.2 j, b.3 j, a.0 j, a.1 j, a.2 j,
+        a.3 j ])
+    ∙ ap (λ y. gbt.bytes_of (gbt.reversed y)) (sym x)
+
+-- ---- The key expansion
+
+pub cipher-impl-Sm4-new-loop-i-init {𝓁} : cipher-impl-Sm4-new-loop-i-init-goal {𝓁}
+unfolding gbt.key_words gbt.key_start gbt.round_keys
+cipher-impl-Sm4-new-loop-i-init known =
+    let f0 = sym (read gbt.fk 0 known.element-value.value known.element-value.is) in
+    let f1 = sym (read gbt.fk 1 known.element-value-2.value known.element-value-2.is) in
+    let f2 = sym (read gbt.fk 2 known.element-value-3.value known.element-value-3.is) in
+    let f3 = sym (read gbt.fk 3 known.element-value-4.value known.element-value-4.is) in
+    (omega, length-replicate 32 0,
+      (λ j. [ ap₂ bit_xor known.word_at.ensures.value f0 j, ap₂ bit_xor known.word_at-2.ensures.value f1 j,
+          ap₂ bit_xor known.word_at-3.ensures.value f2 j, ap₂ bit_xor known.word_at-4.ensures.value f3 j ]),
+      refl)
+
+pub cipher-impl-Sm4-new-loop-i-preserved {𝓁} : cipher-impl-Sm4-new-loop-i-preserved-goal {𝓁}
+cipher-impl-Sm4-new-loop-i-preserved known =
+    let held = known.loop-i.invariant in
+    let k = four known.loop-i.k known.element-k.value known.element-k-2.value known.element-k-3.value
+      known.element-k-4.value known.ranges-loop-i.k-length known.element-k.is known.element-k-2.is
+      known.element-k-3.is known.element-k-4.is in
+    let words = key-next known.args.key.now known.loop-i.k known.loop-i.i known.element-k.value known.element-k-2.value
+      known.element-k-3.value known.element-k-4.value known.element-value-5.value known.t_prime.result
+      known.next.result k held.2
+      (ck-at known.loop-i.i known.element-value-5.value known.loop-i-test.is known.element-value-5.is)
+      known.t_prime.ensures.value known.next.is in
+    (omega (known.loop-i-test.is, known.i.is),
+      length-set known.loop-i.rk known.loop-i.i known.next.result ∙ held.1,
+      rw known.i.is words,
+      rw known.i.is
+        (keys-next known.args.key.now known.loop-i.rk known.loop-i.i known.element-k-2.value known.element-k-3.value
+          known.element-k-4.value known.next.result (omega (known.loop-i-test.is, held.1)) held.3 words))
+
+-- ---- Encryption and decryption
+
+pub cipher-impl-Sm4-encrypt_block-loop-i-init {𝓁} : cipher-impl-Sm4-encrypt_block-loop-i-init-goal {𝓁}
+unfolding gbt.rounds
+cipher-impl-Sm4-encrypt_block-loop-i-init known = (omega, known.load-x.ensures.value)
+
+pub cipher-impl-Sm4-encrypt_block-loop-i-preserved {𝓁} : cipher-impl-Sm4-encrypt_block-loop-i-preserved-goal {𝓁}
+cipher-impl-Sm4-encrypt_block-loop-i-preserved known =
+    let x = four known.loop-i.x known.element-x.value known.element-x-2.value known.element-x-3.value
+      known.element-x-4.value known.ranges-loop-i.x-length known.element-x.is known.element-x-2.is
+      known.element-x-3.is known.element-x-4.is in
+    let key : known.element-self-rk.value ≡ get_or known.args.self.now known.loop-i.i 0 =
+      sym (read known.fields_of-self.rk known.loop-i.i known.element-self-rk.value known.element-self-rk.is)
+      ∙ ap (λ r. get_or r known.loop-i.i 0) (sym known.fields_of-self.is) in
+    (omega (known.loop-i-test.is, known.i.is),
+      rw known.i.is
+        (round-next (λ j. get_or known.args.self.now j 0) (gbt.words known.args.block.old) known.loop-i.x
+          known.loop-i.i known.element-x.value known.element-x-2.value known.element-x-3.value known.element-x-4.value
+          known.element-self-rk.value known.t.result known.next.result x known.loop-i.invariant.1 key
+          known.t.ensures.value known.next.is))
+
+pub cipher-impl-Sm4-decrypt_block-loop-i-init {𝓁} : cipher-impl-Sm4-decrypt_block-loop-i-init-goal {𝓁}
+unfolding gbt.rounds
+cipher-impl-Sm4-decrypt_block-loop-i-init known = (omega, known.load-x.ensures.value)
+
+pub cipher-impl-Sm4-decrypt_block-loop-i-preserved {𝓁} : cipher-impl-Sm4-decrypt_block-loop-i-preserved-goal {𝓁}
+cipher-impl-Sm4-decrypt_block-loop-i-preserved known =
+    let x = four known.loop-i.x known.element-x.value known.element-x-2.value known.element-x-3.value
+      known.element-x-4.value known.ranges-loop-i.x-length known.element-x.is known.element-x-2.is
+      known.element-x-3.is known.element-x-4.is in
+    let key : known.element-self-rk.value ≡ get_or known.args.self.now (31 - known.loop-i.i) 0 =
+      sym (read known.fields_of-self.rk (31 - known.loop-i.i) known.element-self-rk.value known.element-self-rk.is)
+      ∙ ap (λ r. get_or r (31 - known.loop-i.i) 0) (sym known.fields_of-self.is) in
+    (omega (known.loop-i-test.is, known.i.is),
+      rw known.i.is
+        (round-next (λ j. get_or known.args.self.now (31 - j) 0) (gbt.words known.args.block.old) known.loop-i.x
+          known.loop-i.i known.element-x.value known.element-x-2.value known.element-x-3.value known.element-x-4.value
+          known.element-self-rk.value known.t.result known.next.result x known.loop-i.invariant.1 key
+          known.t.ensures.value known.next.is))
+
+-- ---- Many blocks
+
+pub cipher-impl-Sm4-encrypt_blocks-loop-i-preserved {𝓁} : cipher-impl-Sm4-encrypt_blocks-loop-i-preserved-goal {𝓁}
+cipher-impl-Sm4-encrypt_blocks-loop-i-preserved known =
+    let below : known.loop-i.i < length known.args.blocks.old = omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length) in
+    (omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length, known.i.is),
+      rw known.i.is
+        (blocks-next (gbt.encrypt_with known.args.self.now) known.args.blocks.old known.loop-i.blocks known.loop-i.i
+          known.element-blocks.value known.borrow-encrypt_block.new below known.loop-i.invariant.1
+          known.element-blocks.is known.encrypt_block.ensures.value))
+
+pub cipher-impl-Sm4-encrypt_blocks-returns {𝓁} : cipher-impl-Sm4-encrypt_blocks-returns-goal {𝓁}
+cipher-impl-Sm4-encrypt_blocks-returns known =
+    let all : length known.args.blocks.old ≤ known.loop-i.i =
+      omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length) in
+    known.end-blocks ∙ known.loop-i.invariant.1
+    ∙ ap₂ (λ front back. map (gbt.encrypt_with known.args.self.now) front ++ back)
+        (take_of_length-le known.args.blocks.old all) (drop_of_length-le known.args.blocks.old all)
+    ∙ append-nil (map (gbt.encrypt_with known.args.self.now) known.args.blocks.old)
+
+pub cipher-impl-Sm4-decrypt_blocks-loop-i-preserved {𝓁} : cipher-impl-Sm4-decrypt_blocks-loop-i-preserved-goal {𝓁}
+cipher-impl-Sm4-decrypt_blocks-loop-i-preserved known =
+    let below : known.loop-i.i < length known.args.blocks.old = omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length) in
+    (omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length, known.i.is),
+      rw known.i.is
+        (blocks-next (gbt.decrypt_with known.args.self.now) known.args.blocks.old known.loop-i.blocks known.loop-i.i
+          known.element-blocks.value known.borrow-decrypt_block.new below known.loop-i.invariant.1
+          known.element-blocks.is known.decrypt_block.ensures.value))
+
+pub cipher-impl-Sm4-decrypt_blocks-returns {𝓁} : cipher-impl-Sm4-decrypt_blocks-returns-goal {𝓁}
+cipher-impl-Sm4-decrypt_blocks-returns known =
+    let all : length known.args.blocks.old ≤ known.loop-i.i =
+      omega (known.loop-i-test.is, known.len.ensures.value, known.loop-i.blocks-keeps_length) in
+    known.end-blocks ∙ known.loop-i.invariant.1
+    ∙ ap₂ (λ front back. map (gbt.decrypt_with known.args.self.now) front ++ back)
+        (take_of_length-le known.args.blocks.old all) (drop_of_length-le known.args.blocks.old all)
+    ∙ append-nil (map (gbt.decrypt_with known.args.self.now) known.args.blocks.old)

@@ -1,0 +1,16 @@
+// Copyright 2026 The sm4-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The block cipher SM4, as GB/T 32907-2016 defines it, with the interface of the Rust crate `sm4`.
+//!
+//! The proofs say that each function computes what the standard defines. They say nothing of how long it takes: the
+//! S-box is a table, and which of its entries is read depends on the key and the data, as in the Rust crate. They say
+//! nothing of how hard the cipher is to break either. This is a block cipher alone: use it in a mode of operation.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod cipher;
+mod words;
+
+pub use cipher::{InvalidLength, Sm4};

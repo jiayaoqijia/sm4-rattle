@@ -1,0 +1,79 @@
+-- Copyright 2026 The sm3-rattle Authors
+-- Copyright 2026 The sm4-rattle Authors
+-- Copyright 2026 The sm4-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Lemmas on words: rotations, bytes, and the S-box.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, rotate_left
+from Rattle.sm4.specs.Gbt use l, l', rotl, s, sbox, tau, word_at
+from native.List use get_elem?, get_or
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+
+pub read : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
+read [] i x is = absurd cc
+read (y ∷ xs) zero x is = cc
+read (y ∷ xs) (suc i) x is = read xs i x is
+
+-- The library's rotation is the standard's.
+pub turn : (k x : ℕ) → 0 < k → k < 32 → rotate_left 32 x k ≡ rotl k x
+turn k x positive below =
+    let up : 32 - (32 - k % 32) % 32 ≡ k = omega in
+    let down : (32 - k % 32) % 32 ≡ 32 - k = omega in
+    ap₂ (λ u d. (x * 2 ^ u + x / 2 ^ d) % 2 ^ 32) up down
+
+pub l-is : (b r2 r10 r18 r24 : ℕ) → r2 ≡ rotate_left 32 b 2 → r10 ≡ rotate_left 32 b 10
+    → r18 ≡ rotate_left 32 b 18 → r24 ≡ rotate_left 32 b 24
+    → bit_xor (bit_xor (bit_xor (bit_xor b r2) r10) r18) r24 ≡ l b
+unfolding l
+l-is b r2 r10 r18 r24 is2 is10 is18 is24 =
+    ap₂ (λ x y. bit_xor (bit_xor x y) r24)
+      (ap₂ (λ x y. bit_xor (bit_xor b x) y) (is2 ∙ turn 2 b omega omega) (is10 ∙ turn 10 b omega omega))
+      (is18 ∙ turn 18 b omega omega)
+    ∙ ap (bit_xor (bit_xor (bit_xor (bit_xor b (rotl 2 b)) (rotl 10 b)) (rotl 18 b))) (is24 ∙ turn 24 b omega omega)
+
+pub l'-is : (b r13 r23 : ℕ) → r13 ≡ rotate_left 32 b 13 → r23 ≡ rotate_left 32 b 23
+    → bit_xor (bit_xor b r13) r23 ≡ l' b
+unfolding l'
+l'-is b r13 r23 is13 is23 =
+    ap₂ (λ x y. bit_xor (bit_xor b x) y) (is13 ∙ turn 13 b omega omega) (is23 ∙ turn 23 b omega omega)
+
+-- The bytes of a word, the highest first
+pub be4 : (xs : List ℕ) (w v0 v1 v2 v3 : ℕ) → xs ≡ big_endian 4 w
+    → get_elem? xs 0 ≡ some v0 → get_elem? xs 1 ≡ some v1 → get_elem? xs 2 ≡ some v2 → get_elem? xs 3 ≡ some v3
+    → (v0 ≡ w / 2 ^ 24 % 256) × (v1 ≡ w / 2 ^ 16 % 256) × (v2 ≡ w / 2 ^ 8 % 256) × (v3 ≡ w % 256)
+be4 xs w v0 v1 v2 v3 is is0 is1 is2 is3 =
+    let e0 : some (w / 2 ^ 24 % 256) ≡ some v0 = ap (λ m. get_elem? m 0) (sym is) ∙ is0 in
+    let e1 : some (w / 2 ^ 16 % 256) ≡ some v1 = ap (λ m. get_elem? m 1) (sym is) ∙ is1 in
+    let e2 : some (w / 2 ^ 8 % 256) ≡ some v2 = ap (λ m. get_elem? m 2) (sym is) ∙ is2 in
+    let e3 : some (w / 2 ^ 0 % 256) ≡ some v3 = ap (λ m. get_elem? m 3) (sym is) ∙ is3 in
+    let f3 : v3 ≡ w / 2 ^ 0 % 256 = cc in
+    (cc, cc, cc, f3 ∙ omega)
+
+pub tau-is : (a b0 b1 b2 b3 c0 c1 c2 c3 r : ℕ)
+    → (b0 ≡ a / 2 ^ 24 % 256) × (b1 ≡ a / 2 ^ 16 % 256) × (b2 ≡ a / 2 ^ 8 % 256) × (b3 ≡ a % 256)
+    → get_elem? sbox b0 ≡ some c0 → get_elem? sbox b1 ≡ some c1 → get_elem? sbox b2 ≡ some c2
+    → get_elem? sbox b3 ≡ some c3
+    → r ≡ c0 * 256 ^ 3 + (c1 * 256 ^ 2 + (c2 * 256 ^ 1 + (c3 * 256 ^ 0 + 0)))
+    → r ≡ tau a
+unfolding tau
+tau-is a b0 b1 b2 b3 c0 c1 c2 c3 r bytes is0 is1 is2 is3 is_r =
+    let s0 : c0 ≡ s (a / 2 ^ 24 % 256) = sym (read sbox b0 c0 is0) ∙ ap s bytes.0 in
+    let s1 : c1 ≡ s (a / 2 ^ 16 % 256) = sym (read sbox b1 c1 is1) ∙ ap s bytes.1 in
+    let s2 : c2 ≡ s (a / 2 ^ 8 % 256) = sym (read sbox b2 c2 is2) ∙ ap s bytes.2 in
+    let s3 : c3 ≡ s (a % 256) = sym (read sbox b3 c3 is3) ∙ ap s bytes.3 in
+    omega only (is_r, s0, s1, s2, s3)
+
+pub word_at-is : (m : List ℕ) (j b0 b1 b2 b3 : ℕ) → get_elem? m (4 * j) ≡ some b0 →
+    get_elem? m (4 * j + 1) ≡ some b1 → get_elem? m (4 * j + 2) ≡ some b2 →
+    get_elem? m (4 * j + 3) ≡ some b3 →
+    b0 * 256 ^ 3 + (b1 * 256 ^ 2 + (b2 * 256 ^ 1 + (b3 * 256 ^ 0 + 0))) ≡ word_at m j
+unfolding word_at
+word_at-is m j b0 b1 b2 b3 is0 is1 is2 is3 =
+    let r0 : get_or m (4 * j) 0 ≡ b0 = read m (4 * j) b0 is0 in
+    let r1 : get_or m (4 * j + 1) 0 ≡ b1 = read m (4 * j + 1) b1 is1 in
+    let r2 : get_or m (4 * j + 2) 0 ≡ b2 = read m (4 * j + 2) b2 is2 in
+    let r3 : get_or m (4 * j + 3) 0 ≡ b3 = read m (4 * j + 3) b3 is3 in omega

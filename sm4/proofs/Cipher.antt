@@ -1,0 +1,88 @@
+-- Copyright 2026 The sm4-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What one round of each loop does, from what the code reads to what the spec says.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.sm4.specs.Gbt use ck, key_round, key_words, round, round_keys, rounds, t, t', xor4
+from native.List use drop, get_elem?, get_or, length, set, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+
+pub four : (xs : List ℕ) (x0 x1 x2 x3 : ℕ) → length xs ≡ 4 → get_elem? xs 0 ≡ some x0 →
+    get_elem? xs 1 ≡ some x1 → get_elem? xs 2 ≡ some x2 → get_elem? xs 3 ≡ some x3 → xs ≡ [ x0, x1, x2, x3 ]
+four [] _ _ _ _ size _ _ _ _ = absurd omega
+four (a ∷ []) _ _ _ _ size _ _ _ _ = absurd omega
+four (a ∷ b ∷ []) _ _ _ _ size _ _ _ _ = absurd omega
+four (a ∷ b ∷ c ∷ []) _ _ _ _ size _ _ _ _ = absurd omega
+four (a ∷ b ∷ c ∷ d ∷ []) x0 x1 x2 x3 size is0 is1 is2 is3 = cc
+four (a ∷ b ∷ c ∷ d ∷ e ∷ xs) _ _ _ _ size _ _ _ _ = absurd omega
+
+-- A round of encryption or decryption
+pub round-next : (key : ℕ → ℕ) (start x : List ℕ) (i x0 x1 x2 x3 k tv nx : ℕ)
+    → x ≡ [ x0, x1, x2, x3 ]
+    → x ≡ rounds key i start
+    → k ≡ key i
+    → tv ≡ t (xor4 x1 x2 x3 k)
+    → nx ≡ bit_xor x0 tv
+    → [ x1, x2, x3, nx ] ≡ rounds key (i + 1) start
+unfolding rounds round
+round-next key start x i x0 x1 x2 x3 k tv nx is_x so_far is_k is_tv is_nx =
+    let at : i + 1 ≡ suc i = omega in
+    (λ j. [ x1, x2, x3, (is_nx ∙ ap (bit_xor x0) (is_tv ∙ ap (λ c. t (xor4 x1 x2 x3 c)) is_k)) j ])
+    ∙ ap (round (key i)) (sym is_x ∙ so_far)
+    ∙ ap (λ n. rounds key n start) (sym at)
+
+-- A round of the key expansion
+pub key-next : (key k : List ℕ) (i k0 k1 k2 k3 c tv nx : ℕ)
+    → k ≡ [ k0, k1, k2, k3 ]
+    → k ≡ key_words key i
+    → c ≡ ck i
+    → tv ≡ t' (xor4 k1 k2 k3 c)
+    → nx ≡ bit_xor k0 tv
+    → [ k1, k2, k3, nx ] ≡ key_words key (i + 1)
+unfolding key_words key_round
+key-next key k i k0 k1 k2 k3 c tv nx is_k so_far is_c is_tv is_nx =
+    let at : i + 1 ≡ suc i = omega in
+    (λ j. [ k1, k2, k3, (is_nx ∙ ap (bit_xor k0) (is_tv ∙ ap (λ y. t' (xor4 k1 k2 k3 y)) is_c)) j ])
+    ∙ ap (key_round (ck i)) (sym is_k ∙ so_far)
+    ∙ ap (λ n. key_words key n) (sym at)
+
+written : (xs : List ℕ) (i x : ℕ) → i < length xs → take (suc i) (set xs i x) ≡ take i xs ++ [ x ]
+written [] i x below = absurd omega
+written (y ∷ xs) zero x below = refl
+written (y ∷ xs) (suc i) x below = ap (λ rest. y ∷ rest) (written xs i x omega)
+
+pub keys-next : (key rk : List ℕ) (i k1 k2 k3 nx : ℕ) → i < length rk
+    → take i rk ≡ round_keys key i
+    → [ k1, k2, k3, nx ] ≡ key_words key (i + 1)
+    → take (i + 1) (set rk i nx) ≡ round_keys key (i + 1)
+unfolding round_keys
+keys-next key rk i k1 k2 k3 nx below so_far words =
+    let at : i + 1 ≡ suc i = omega in
+    ap (λ n. take n (set rk i nx)) at
+    ∙ written rk i nx below
+    ∙ ap (λ front. front ++ [ nx ]) so_far
+    ∙ ap (λ w. round_keys key i ++ [ get_or w 3 0 ]) (words ∙ ap (key_words key) at)
+    ∙ ap (round_keys key) (sym at)
+
+-- A block of many, done
+map-step : (f : List ℕ → List ℕ) (xs : List (List ℕ)) (i : ℕ) (x : List ℕ) → i < length xs
+    → get_elem? (map f (take i xs) ++ drop i xs) i ≡ some x
+    → set (map f (take i xs) ++ drop i xs) i (f x) ≡ map f (take (suc i) xs) ++ drop (suc i) xs
+map-step f [] i x below is = absurd omega
+map-step f (y ∷ xs) zero x below is =
+    let same : y ≡ x = cc in ap (λ z. f z ∷ xs) (sym same)
+map-step f (y ∷ xs) (suc i) x below is = ap (λ rest. f y ∷ rest) (map-step f xs i x omega is)
+
+pub blocks-next : (f : List ℕ → List ℕ) (all now : List (List ℕ)) (i : ℕ) (x y : List ℕ) → i < length all
+    → now ≡ map f (take i all) ++ drop i all
+    → get_elem? now i ≡ some x
+    → y ≡ f x
+    → set now i y ≡ map f (take (i + 1) all) ++ drop (i + 1) all
+blocks-next f all now i x y below so_far is is_y =
+    let at : suc i ≡ i + 1 = omega in
+    ap (λ l. set l i y) so_far ∙ ap (set (map f (take i all) ++ drop i all) i) is_y
+    ∙ map-step f all i x below (ap (λ l. get_elem? l i) (sym so_far) ∙ is)
+    ∙ ap (λ n. map f (take n all) ++ drop n all) at

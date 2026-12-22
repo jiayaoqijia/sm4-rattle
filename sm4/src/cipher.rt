@@ -1,0 +1,176 @@
+// Copyright 2026 The sm4-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The key expansion of section 7.3, and encryption and decryption of section 7.1 and 7.2.
+
+use crate::words::{t, t_prime, word_at};
+use std::fmt;
+use std::marker::Model;
+
+ghost { from Rattle.core.specs.Traits.Clone use Equal, always };
+ghost { from std.List use map };
+
+/// The system parameter FK of section 7.3.
+const FK: [u32; 4] = [0xa3b1bac6, 0x56aa3350, 0x677d9197, 0xb27022dc];
+
+/// The fixed parameters CK_i of section 7.3. `proofs/Table.antt` checks them against the standard's formula.
+const CK: [u32; 32] = [
+    0x00070e15, 0x1c232a31, 0x383f464d, 0x545b6269, 0x70777e85, 0x8c939aa1, 0xa8afb6bd, 0xc4cbd2d9,
+    0xe0e7eef5, 0xfc030a11, 0x181f262d, 0x343b4249, 0x50575e65, 0x6c737a81, 0x888f969d, 0xa4abb2b9,
+    0xc0c7ced5, 0xdce3eaf1, 0xf8ff060d, 0x141b2229, 0x30373e45, 0x4c535a61, 0x686f767d, 0x848b9299,
+    0xa0a7aeb5, 0xbcc3cad1, 0xd8dfe6ed, 0xf4fb0209, 0x10171e25, 0x2c333a41, 0x484f565d, 0x646b7279,
+];
+
+/// SM4 with one key. A contract sees it as its 32 round keys, rk_0 to rk_31.
+#[derive(Drop)]
+pub struct Sm4 {
+    rk: [u32; 32],
+}
+
+impl Model for Sm4 {
+    ghost Value = { List ℕ };
+    ghost Sm4 = { λ rk. rk };
+}
+
+/// A key of another length than 16 bytes
+#[derive(Drop, Copy, Clone, PartialEq, Debug)]
+pub struct InvalidLength;
+
+/// The block `x` as bytes, in reverse order of its words: R of section 7.1.
+#[inline(always)]
+fn out(x: [u32; 4]) -> [u8; 16]
+    ensures { result ≡ specs.bytes_of (specs.reversed x) }
+{
+    let d = x[3].to_be_bytes();
+    let c = x[2].to_be_bytes();
+    let b = x[1].to_be_bytes();
+    let a = x[0].to_be_bytes();
+    [d[0], d[1], d[2], d[3], c[0], c[1], c[2], c[3], b[0], b[1], b[2], b[3], a[0], a[1], a[2], a[3]]
+}
+
+/// The words of a block
+#[inline(always)]
+fn load(block: &[u8; 16]) -> [u32; 4]
+    ensures { result ≡ specs.words block.now }
+{
+    [word_at(block, 0), word_at(block, 1), word_at(block, 2), word_at(block, 3)]
+}
+
+impl Sm4 {
+    /// The cipher with this key: the key expansion of section 7.3.
+    pub fn new(key: &[u8; 16]) -> Sm4
+        ensures { result ≡ specs.round_keys key.now 32 }
+    {
+        let mut k = [
+            word_at(key, 0) ^ FK[0],
+            word_at(key, 1) ^ FK[1],
+            word_at(key, 2) ^ FK[2],
+            word_at(key, 3) ^ FK[3],
+        ];
+        let mut rk = [0; 32];
+        let mut i = 0;
+        while i < 32 {
+            let next = k[0] ^ t_prime(k[1] ^ k[2] ^ k[3] ^ CK[i]);
+            k = [k[1], k[2], k[3], next];
+            rk[i] = next;
+            i += 1;
+        }
+        Sm4 { rk }
+    }
+
+    /// The same, from a key of any length. Only 16 bytes are a key.
+    pub fn new_from_slice(key: &[u8]) -> Result<Sm4, InvalidLength>
+        ensures right { length key.now ≡ 16 → result ≡ Ok (specs.round_keys key.now 32) }
+        ensures wrong { length key.now ≢ 16 → (rk : List ℕ) → result ≢ Ok rk }
+    {
+        if key.len() != 16 {
+            return Err(InvalidLength);
+        }
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(key);
+        Ok(Sm4::new(&bytes))
+    }
+
+    /// Encrypts one block in place: section 7.1.
+    pub fn encrypt_block(&self, block: &mut [u8; 16])
+        ensures { block.new ≡ specs.encrypt_with self.now block.old }
+    {
+        let mut x = load(block);
+        let mut i = 0;
+        while i < 32 {
+            let next = x[0] ^ t(x[1] ^ x[2] ^ x[3] ^ self.rk[i]);
+            x = [x[1], x[2], x[3], next];
+            i += 1;
+        }
+        *block = out(x);
+    }
+
+    /// Decrypts one block in place: section 7.2, which takes the round keys in the other order.
+    pub fn decrypt_block(&self, block: &mut [u8; 16])
+        ensures { block.new ≡ specs.decrypt_with self.now block.old }
+    {
+        let mut x = load(block);
+        let mut i = 0;
+        while i < 32 {
+            let next = x[0] ^ t(x[1] ^ x[2] ^ x[3] ^ self.rk[31 - i]);
+            x = [x[1], x[2], x[3], next];
+            i += 1;
+        }
+        *block = out(x);
+    }
+
+    /// Encrypts `input` into `output`.
+    pub fn encrypt_block_b2b(&self, input: &[u8; 16], output: &mut [u8; 16])
+        ensures { output.new ≡ specs.encrypt_with self.now input.now }
+    {
+        *output = *input;
+        self.encrypt_block(output);
+    }
+
+    /// Decrypts `input` into `output`.
+    pub fn decrypt_block_b2b(&self, input: &[u8; 16], output: &mut [u8; 16])
+        ensures { output.new ≡ specs.decrypt_with self.now input.now }
+    {
+        *output = *input;
+        self.decrypt_block(output);
+    }
+
+    /// Encrypts each block in place, as in electronic codebook mode.
+    pub fn encrypt_blocks(&self, blocks: &mut [[u8; 16]])
+        ensures { blocks.new ≡ map (specs.encrypt_with self.now) blocks.old }
+    {
+        let mut i = 0;
+        while i < blocks.len() {
+            self.encrypt_block(&mut blocks[i]);
+            i += 1;
+        }
+    }
+
+    /// Decrypts each block in place.
+    pub fn decrypt_blocks(&self, blocks: &mut [[u8; 16]])
+        ensures { blocks.new ≡ map (specs.decrypt_with self.now) blocks.old }
+    {
+        let mut i = 0;
+        while i < blocks.len() {
+            self.decrypt_block(&mut blocks[i]);
+            i += 1;
+        }
+    }
+}
+
+impl Clone for Sm4 {
+    ghost is_clone = { Equal };
+    ghost exact = { always };
+
+    #[inline]
+    fn clone(&self) -> Sm4 {
+        Sm4 { rk: self.rk }
+    }
+}
+
+/// Doesn't show the round keys.
+impl fmt::Debug for Sm4 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Sm4 { ... }")
+    }
+}

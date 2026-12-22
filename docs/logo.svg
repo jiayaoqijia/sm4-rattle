@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="sm4-rattle: four words that turn through a round, and a check mark, between brackets">
+  <rect width="128" height="128" rx="28" fill="#16213a"/>
+  <g fill="none" stroke="#4f6fa8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 30 H16 V98 H26"/>
+    <path d="M102 30 H112 V98 H102"/>
+  </g>
+  <g fill="none" stroke="#7fa7ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="32" y="32" width="12" height="16" rx="3"/>
+    <rect x="47" y="32" width="12" height="16" rx="3"/>
+    <rect x="62" y="32" width="12" height="16" rx="3"/>
+    <rect x="77" y="32" width="12" height="16" rx="3" fill="#7fa7ff"/>
+    <path d="M38 48 V56 H90 V48 M90 56 H96 V24 H83 V32"/>
+  </g>
+  <path d="M48 82 L58 93 L78 71" fill="none" stroke="#5fe3a1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

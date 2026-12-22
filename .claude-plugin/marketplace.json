@@ -1,0 +1,15 @@
+{
+  "name": "sm4-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Use sm4-rattle, the block cipher SM4 of GB/T 32907 (the crate sm4 0.6.0) with proofs, for Rattle: the cipher of SM4-GCM, SM4-CBC and the other Chinese modes.",
+  "plugins": [
+    {
+      "name": "sm4-rattle",
+      "source": "./",
+      "description": "Use sm4-rattle, the block cipher SM4 of GB/T 32907 (the crate sm4 0.6.0) with proofs, for Rattle: the cipher of SM4-GCM, SM4-CBC and the other Chinese modes."
+    }
+  ]
+}

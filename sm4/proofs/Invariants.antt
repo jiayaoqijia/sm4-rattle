@@ -1,0 +1,55 @@
+-- Copyright 2026 The sm4-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What each loop keeps, and why it ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.sm4.crate.given use
+    cipher-impl-Sm4-new-given, cipher-impl-Sm4-encrypt_block-given, cipher-impl-Sm4-decrypt_block-given,
+    cipher-impl-Sm4-encrypt_blocks-given, cipher-impl-Sm4-decrypt_blocks-given
+use Rattle.sm4.specs.Gbt as gbt
+from native.List use drop, get_or, length, take
+from std.List use map, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub cipher-impl-Sm4-new {𝓁} : cipher-impl-Sm4-new-given {𝓁, _}
+cipher-impl-Sm4-new = record {
+  loop-i = λ now.
+    (now.i ≤ 32) × (length now.rk ≡ 32) × (now.k ≡ gbt.key_words now.key.now now.i)
+    × (take now.i now.rk ≡ gbt.round_keys now.key.now now.i);
+  loop-i-measure = λ now. 32 - now.i;
+}
+
+abbrev pub cipher-impl-Sm4-encrypt_block {𝓁} : cipher-impl-Sm4-encrypt_block-given {𝓁, _}
+cipher-impl-Sm4-encrypt_block = record {
+  loop-i = λ now.
+    (now.i ≤ 32) × (now.x ≡ gbt.rounds (λ i. get_or now.self.now i 0) now.i (gbt.words now.block.old));
+  loop-i-measure = λ now. 32 - now.i;
+}
+
+abbrev pub cipher-impl-Sm4-decrypt_block {𝓁} : cipher-impl-Sm4-decrypt_block-given {𝓁, _}
+cipher-impl-Sm4-decrypt_block = record {
+  loop-i = λ now.
+    (now.i ≤ 32) × (now.x ≡ gbt.rounds (λ i. get_or now.self.now (31 - i) 0) now.i (gbt.words now.block.old));
+  loop-i-measure = λ now. 32 - now.i;
+}
+
+abbrev pub cipher-impl-Sm4-encrypt_blocks {𝓁} : cipher-impl-Sm4-encrypt_blocks-given {𝓁, _}
+cipher-impl-Sm4-encrypt_blocks = record {
+  loop-i = λ now.
+    (now.i ≤ length now.args.blocks.old)
+    × (now.blocks.old ≡ map (gbt.encrypt_with now.self.now) (take now.i now.args.blocks.old)
+        ++ drop now.i now.args.blocks.old);
+  loop-i-measure = λ now. length now.blocks - now.i;
+}
+
+abbrev pub cipher-impl-Sm4-decrypt_blocks {𝓁} : cipher-impl-Sm4-decrypt_blocks-given {𝓁, _}
+cipher-impl-Sm4-decrypt_blocks = record {
+  loop-i = λ now.
+    (now.i ≤ length now.args.blocks.old)
+    × (now.blocks.old ≡ map (gbt.decrypt_with now.self.now) (take now.i now.args.blocks.old)
+        ++ drop now.i now.args.blocks.old);
+  loop-i-measure = λ now. length now.blocks - now.i;
+}

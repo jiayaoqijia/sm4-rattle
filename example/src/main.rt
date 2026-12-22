@@ -1,0 +1,60 @@
+// Copyright 2026 The sm4-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Encrypts blocks with SM4, and proves of what.
+
+#![targets("x86_64-linux")]
+
+use sm4::Sm4;
+
+ghost { from Rattle.sm4.specs use decrypt, encrypt };
+
+/// One block under a key, as section 7.1 of GB/T 32907-2016 encrypts it.
+#[total]
+pub fn seal(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16]
+    ensures { result ≡ encrypt key.now block.now }
+{
+    let cipher = Sm4::new(key);
+    let mut out = [0; 16];
+    cipher.encrypt_block_b2b(block, &mut out);
+    out
+}
+
+/// Two blocks under one key, whose round keys are made once, and the first block decrypted again.
+#[total]
+pub fn two_blocks(key: &[u8; 16], first: &[u8; 16], second: &[u8; 16]) -> ([u8; 16], [u8; 16], [u8; 16])
+    ensures one { result.0 ≡ encrypt key.now first.now }
+    ensures two { result.1 ≡ encrypt key.now second.now }
+    ensures back { result.2 ≡ decrypt key.now result.0 }
+{
+    let cipher = Sm4::new(key);
+    let mut a = *first;
+    let mut b = *second;
+    cipher.encrypt_block(&mut a);
+    cipher.encrypt_block(&mut b);
+    let mut c = a;
+    cipher.decrypt_block(&mut c);
+    (a, b, c)
+}
+
+/// Prints a block in hexadecimal.
+#[unconfined]
+fn show(what: &str, block: &[u8; 16]) {
+    print!("{}: ", what);
+    for byte in block {
+        print!("{:02x}", byte);
+    }
+    println!();
+}
+
+#[unconfined]
+fn main() {
+    // The first example of GB/T 32907-2016, appendix A: the key, encrypted with itself.
+    let key = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10];
+    let sealed = seal(&key, &key);
+    show("example 1", &sealed);
+    let (a, b, c) = two_blocks(&key, &key, &[0x5a; 16]);
+    show("second block", &b);
+    show("decrypted", &c);
+    assert!(a == sealed && c == key);
+}
